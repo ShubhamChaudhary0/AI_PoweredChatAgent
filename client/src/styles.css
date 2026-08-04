@@ -599,12 +599,13 @@ body {
 .hero-title {
   font-size: clamp(2.2rem, 5vw, 3.4rem);
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.25;
   letter-spacing: -0.02em;
   background: linear-gradient(135deg, #ffffff 30%, #93c5fd 70%, #c084fc 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  margin-bottom: 16px;
+  padding-bottom: 0.15em;
+  margin-bottom: 12px;
   text-shadow: 0 4px 20px rgba(59, 130, 246, 0.2);
 }
 
