@@ -19,13 +19,37 @@ app.use(express.json({ limit: '1mb' }));
 const clientDistPath = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDistPath));
 
-const MODEL_CANDIDATES = process.env.GEMINI_MODEL
-  ? [process.env.GEMINI_MODEL]
-  : ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash'];
+const DEFAULT_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+];
+
+const MODEL_CANDIDATES = [
+  ...new Set(
+    [process.env.GEMINI_MODEL?.trim(), ...DEFAULT_MODELS].filter(Boolean)
+  ),
+];
 
 const CURRENT_AFFAIRS_REGEX =
   /\b(current\s*affairs?|news|latest|today|yesterday|this\s+week|this\s+month|recent|headlines?|2025|2026|happening|world\s+update)\b/i;
 
+const sanitizeErrorMessage = (error) => {
+  const raw = error?.message || 'Unknown Gemini error';
+  return raw.replace(/key=[^&\s]+/gi, 'key=***').slice(0, 240);
+};
+
+const isAuthError = (error) => {
+  const msg = error?.message || '';
+  return (
+    error?.status === 401 ||
+    error?.status === 403 ||
+    /API_KEY_INVALID|API key not valid|API key expired|PERMISSION_DENIED/i.test(msg)
+  );
+};
 const decodeXmlEntities = (value) =>
   value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -137,7 +161,7 @@ app.post('/api/chat', async (req, res) => {
     return res.status(400).json({ error: 'A non-empty text message is required.' });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = process.env.GEMINI_API_KEY?.trim().replace(/^['"]|['"]$/g, '');
   if (!apiKey) {
     console.error('GEMINI_API_KEY is missing in environment.');
     return res.status(500).json({
@@ -178,6 +202,11 @@ Format code cleanly using fenced Markdown code blocks with language tags, and ke
     } catch (error) {
       lastError = error;
       console.error(`Gemini API error (${modelName}):`, error.message);
+      if (isAuthError(error)) {
+        return res.status(502).json({
+          error: `Gemini API key error: ${sanitizeErrorMessage(error)}. Update GEMINI_API_KEY in server/.env or Render Environment Variables.`,
+        });
+      }
     }
   }
 
@@ -186,7 +215,7 @@ Format code cleanly using fenced Markdown code blocks with language tags, and ke
     error:
       statusCode === 429
         ? 'AI rate limit reached. Please wait a moment and try again.'
-        : 'Unable to get a response from Gemini right now. Please try again.',
+        : `Unable to get a response from Gemini (${sanitizeErrorMessage(lastError)}).`,
   });
 });
 
