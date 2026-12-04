@@ -41,6 +41,10 @@ const sanitizeErrorMessage = (error) => {
   return raw.replace(/key=[^&\s]+/gi, 'key=***').slice(0, 240);
 };
 
+const isGeoBlockedError = (error) => {
+  const msg = error?.message || '';
+  return /location is not supported/i.test(msg);
+};
 const isAuthError = (error) => {
   const msg = error?.message || '';
   return (
@@ -210,6 +214,12 @@ When writing code, format it cleanly using fenced Markdown code blocks with lang
       if (isAuthError(error)) {
         return res.status(502).json({
           error: `Gemini API key error: ${sanitized}. Update GEMINI_API_KEY in server/.env or Render Environment Variables.`,
+        });
+      }
+      if (isGeoBlockedError(error)) {
+        return res.status(502).json({
+          error:
+            'Gemini API blocked this server region ("User location is not supported"). Redeploy your Render service in a US (Oregon/Ohio) or Singapore region, or run locally.',
         });
       }
     }
