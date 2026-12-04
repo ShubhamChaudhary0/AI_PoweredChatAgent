@@ -1,16 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 
-const SUGGESTIONS = [
-  'Write a Python function to check prime numbers',
-  'What are the top world current affairs today?',
-  'Explain how REST APIs work simply',
-  'Help me debug a JavaScript async function'
-];
-
 const createWelcomeMessage = () => ({
   id: 1,
   sender: 'bot',
-  text: 'Hello! I am your AI assistant powered by Google Gemini. Ask me about coding, world current affairs, math, or anything else!',
+  text: 'Hello! I am your AI assistant powered by Google Gemini. Ask me anything — general knowledge, daily questions, coding, math, writing, or anything else!',
   time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 });
 
@@ -298,7 +291,7 @@ function App() {
             </h1>
 
             <p className="hero-description">
-              Experience intelligent conversations, quick code generation, world current affairs, and instant answers powered by <strong>Google Gemini AI</strong>.
+              Ask anything and get instant, intelligent answers on any topic — general knowledge, coding, math, writing, world updates, and more — powered by <strong>Google Gemini AI</strong>.
             </p>
 
             <div className="hero-action">
@@ -322,21 +315,21 @@ function App() {
                 <div className="feature-icon">⚡</div>
                 <div>
                   <h3>Instant AI Replies</h3>
-                  <p>Real-time intelligent answers</p>
+                  <p>Answers on any topic</p>
                 </div>
               </div>
               <div className="feature-item">
-                <div className="feature-icon">💻</div>
+                <div className="feature-icon">💬</div>
                 <div>
-                  <h3>Code & Math Solver</h3>
-                  <p>Debugging & complex math</p>
+                  <h3>Smart Context</h3>
+                  <p>Remembers your conversation</p>
                 </div>
               </div>
               <div className="feature-item">
                 <div className="feature-icon">🌍</div>
                 <div>
-                  <h3>World & Knowledge</h3>
-                  <p>Current affairs & Q&A</p>
+                  <h3>All-in-One Assistant</h3>
+                  <p>Knowledge, code, math &amp; more</p>
                 </div>
               </div>
             </div>
@@ -429,25 +422,6 @@ function App() {
             )}
             <div ref={messagesEndRef} />
           </div>
-
-          {/* Quick Suggestion Chips */}
-          {messages.length < 5 && (
-            <div className="suggestions-container">
-              <span className="suggestions-label">Suggested:</span>
-              <div className="suggestions-scroll">
-                {SUGGESTIONS.map((chip, idx) => (
-                  <button
-                    key={idx}
-                    className="chip-btn"
-                    onClick={() => handleSend(chip)}
-                    disabled={isLoading}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* Composer */}
           <form onSubmit={handleSubmit} className="composer">

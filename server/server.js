@@ -22,10 +22,9 @@ app.use(express.static(clientDistPath));
 const DEFAULT_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-3.6-flash',
-  'gemini-3.5-flash',
+  'gemini-3.7-flash',
+  'gemini-flash-lite-latest',
   'gemini-flash-latest',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
 ];
 
 const MODEL_CANDIDATES = [
@@ -170,16 +169,16 @@ app.post('/api/chat', async (req, res) => {
   }
 
   const today = new Date().toISOString().split('T')[0];
-  const systemInstruction = `You are a helpful, accurate, and versatile AI assistant. Current date: ${today}.
-Answer any question the user asks clearly — including programming/Python/debugging, world current affairs, math, science, writing, and general knowledge.
-Format code cleanly using fenced Markdown code blocks with language tags, and keep explanations clear and concise.`;
+  const systemInstruction = `You are a helpful, knowledgeable, and versatile AI assistant. Current date: ${today}.
+Answer any question the user asks on any topic — general knowledge, everyday questions, science, history, math, programming, writing, advice, current affairs, or casual conversation — accurately, clearly, and naturally in the user's preferred language (English, Hindi, Hinglish, etc.).
+When writing code, format it cleanly using fenced Markdown code blocks with language tags.`;
 
   const needsLiveNews = CURRENT_AFFAIRS_REGEX.test(message);
   const liveHeadlines = needsLiveNews ? await fetchLiveHeadlines(message) : [];
   const contents = buildContents(history, message, liveHeadlines);
 
   const genAI = new GoogleGenerativeAI(apiKey);
-  let lastError = null;
+  const attempts = [];
 
   for (const modelName of MODEL_CANDIDATES) {
     try {
@@ -199,23 +198,31 @@ Format code cleanly using fenced Markdown code blocks with language tags, and ke
       if (reply && reply.trim()) {
         return res.json({ reply, model: modelName });
       }
+      attempts.push({ model: modelName, status: 502, message: 'Empty response' });
     } catch (error) {
-      lastError = error;
+      const sanitized = sanitizeErrorMessage(error);
       console.error(`Gemini API error (${modelName}):`, error.message);
+      attempts.push({
+        model: modelName,
+        status: error?.status || 502,
+        message: sanitized,
+      });
       if (isAuthError(error)) {
         return res.status(502).json({
-          error: `Gemini API key error: ${sanitizeErrorMessage(error)}. Update GEMINI_API_KEY in server/.env or Render Environment Variables.`,
+          error: `Gemini API key error: ${sanitized}. Update GEMINI_API_KEY in server/.env or Render Environment Variables.`,
         });
       }
     }
   }
 
-  const statusCode = lastError?.status === 429 ? 429 : 502;
+  const allRateLimited =
+    attempts.length > 0 && attempts.every((a) => a.status === 429);
+  const firstAttempt = attempts[0];
+  const statusCode = allRateLimited ? 429 : 502;
   return res.status(statusCode).json({
-    error:
-      statusCode === 429
-        ? 'AI rate limit reached. Please wait a moment and try again.'
-        : `Unable to get a response from Gemini (${sanitizeErrorMessage(lastError)}).`,
+    error: allRateLimited
+      ? 'AI rate limit reached on all available models. Please wait a moment and try again.'
+      : `Unable to get a response from Gemini (${firstAttempt ? `${firstAttempt.model}: ${firstAttempt.message}` : 'unknown error'}).`,
   });
 });
 
