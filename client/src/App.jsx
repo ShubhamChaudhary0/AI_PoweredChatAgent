@@ -1,23 +1,175 @@
 import { useState, useRef, useEffect } from 'react';
 
 const SUGGESTIONS = [
-  'What are your features?',
-  'What is the pricing?',
-  'How do I connect Gemini API?',
-  'Give me a python example'
+  'Write a Python function to check prime numbers',
+  'What are the top world current affairs today?',
+  'Explain how REST APIs work simply',
+  'Help me debug a JavaScript async function'
 ];
 
-const initialMessages = [
-  {
-    id: 1,
-    sender: 'bot',
-    text: 'Hello! I am your AI assistant powered by Gemini. Ask me anything or choose a quick suggestion below!',
-    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const createWelcomeMessage = () => ({
+  id: 1,
+  sender: 'bot',
+  text: 'Hello! I am your AI assistant powered by Google Gemini. Ask me about coding, world current affairs, math, or anything else!',
+  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+});
+
+const copyText = async (text) => {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
   }
-];
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  document.body.removeChild(textarea);
+};
+
+/** Render inline Markdown (`code`, **bold**) safely as JSX elements. */
+function renderInline(text, keyPrefix) {
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  return tokens.map((token, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
+      return (
+        <code key={key} className="inline-code">
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      return <strong key={key}>{token.slice(2, -2)}</strong>;
+    }
+    return token;
+  });
+}
+
+/** Render plain text paragraphs, headings, and lists inside a non-code segment. */
+function TextSegment({ text }) {
+  const lines = text.split('\n');
+  const blocks = [];
+  let listItems = [];
+  let listType = null;
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    const Tag = listType === 'ol' ? 'ol' : 'ul';
+    blocks.push(
+      <Tag key={`list-${blocks.length}`} className="md-list">
+        {listItems.map((item, idx) => (
+          <li key={idx}>{renderInline(item, `li-${blocks.length}-${idx}`)}</li>
+        ))}
+      </Tag>
+    );
+    listItems = [];
+    listType = null;
+  };
+
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushList();
+      return;
+    }
+
+    const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    if (headingMatch) {
+      flushList();
+      blocks.push(
+        <div key={`h-${idx}`} className="md-heading">
+          {renderInline(headingMatch[2], `h-${idx}`)}
+        </div>
+      );
+      return;
+    }
+
+    const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
+    if (ulMatch) {
+      if (listType && listType !== 'ul') flushList();
+      listType = 'ul';
+      listItems.push(ulMatch[1]);
+      return;
+    }
+
+    const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (olMatch) {
+      if (listType && listType !== 'ol') flushList();
+      listType = 'ol';
+      listItems.push(olMatch[1]);
+      return;
+    }
+
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      flushList();
+      blocks.push(<hr key={`hr-${idx}`} className="md-divider" />);
+      return;
+    }
+
+    flushList();
+    blocks.push(
+      <p key={`p-${idx}`} className="md-paragraph">
+        {renderInline(line, `p-${idx}`)}
+      </p>
+    );
+  });
+
+  flushList();
+  return <>{blocks}</>;
+}
+
+/** Render bot responses with fenced code blocks and clean Markdown formatting. */
+function MessageContent({ text, sender }) {
+  const [copiedBlock, setCopiedBlock] = useState(null);
+
+  if (sender === 'user') {
+    return <div className="message-content">{text}</div>;
+  }
+
+  const parts = text.split(/(```[\w-]*\n[\s\S]*?```)/g);
+
+  return (
+    <div className="message-content markdown-body">
+      {parts.map((part, idx) => {
+        const codeMatch = part.match(/^```([\w-]*)\n([\s\S]*?)```$/);
+        if (codeMatch) {
+          const lang = codeMatch[1] || 'code';
+          const code = codeMatch[2].replace(/\n$/, '');
+          return (
+            <div key={idx} className="code-block">
+              <div className="code-block-header">
+                <span className="code-lang">{lang}</span>
+                <button
+                  type="button"
+                  className="code-copy-btn"
+                  onClick={() => {
+                    copyText(code).catch(() => {});
+                    setCopiedBlock(idx);
+                    setTimeout(() => setCopiedBlock(null), 2000);
+                  }}
+                >
+                  {copiedBlock === idx ? 'Copied!' : 'Copy code'}
+                </button>
+              </div>
+              <pre>
+                <code>{code}</code>
+              </pre>
+            </div>
+          );
+        }
+
+        if (!part.trim()) return null;
+        return <TextSegment key={idx} text={part} />;
+      })}
+    </div>
+  );
+}
 
 function App() {
-  const [messages, setMessages] = useState(initialMessages);
+  const [messages, setMessages] = useState([createWelcomeMessage()]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
@@ -35,40 +187,67 @@ function App() {
     }
   }, [messages, isLoading, viewMode]);
 
+  const resizeTextarea = (element) => {
+    if (!element) return;
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(element.scrollHeight, 120)}px`;
+  };
+
   const handleSend = async (textToSend) => {
-    const query = textToSend || input;
+    const query = typeof textToSend === 'string' ? textToSend : input;
     if (!query.trim() || isLoading) return;
 
     const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const userMessage = { id: Date.now(), sender: 'user', text: query.trim(), time: currentTime };
-    
+    const historyPayload = messages
+      .filter((msg) => !msg.isError)
+      .slice(-12)
+      .map(({ sender, text }) => ({ sender, text }));
+
     setMessages((prev) => [...prev, userMessage]);
-    if (!textToSend) setInput('');
+    if (typeof textToSend !== 'string') {
+      setInput('');
+      if (inputRef.current) inputRef.current.style.height = 'auto';
+    }
     setIsLoading(true);
 
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMessage.text })
+        body: JSON.stringify({
+          message: userMessage.text,
+          history: historyPayload
+        })
       });
 
-      const data = await response.json();
+      let data = {};
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
+
+      if (!response.ok || !data.reply) {
+        throw new Error(data.error || `Server error (${response.status}). Please try again.`);
+      }
+
       const botMessage = {
         id: Date.now() + 1,
         sender: 'bot',
-        text: data.reply || 'No response received.',
+        text: data.reply,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
       setMessages((prev) => [...prev, botMessage]);
     } catch (error) {
-      const fallback = {
+      const errorMessage = {
         id: Date.now() + 2,
         sender: 'bot',
-        text: 'Sorry, the chatbot service is currently unreachable. Please check your connection.',
+        isError: true,
+        text: error.message || 'Sorry, the chatbot service is currently unreachable. Please check your connection.',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
-      setMessages((prev) => [...prev, fallback]);
+      setMessages((prev) => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
       setTimeout(() => inputRef.current?.focus(), 100);
@@ -99,7 +278,7 @@ function App() {
   };
 
   const copyToClipboard = (text, id) => {
-    navigator.clipboard.writeText(text);
+    copyText(text).catch(() => {});
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -119,12 +298,12 @@ function App() {
             </h1>
 
             <p className="hero-description">
-              Experience intelligent conversations, quick code generation, problem-solving, and instant answers powered by <strong>Gemini 3.6 AI</strong>.
+              Experience intelligent conversations, quick code generation, world current affairs, and instant answers powered by <strong>Google Gemini AI</strong>.
             </p>
 
             <div className="hero-action">
-              <button 
-                onClick={() => setViewMode('chat')} 
+              <button
+                onClick={() => setViewMode('chat')}
                 className="cta-button-animated"
                 aria-label="Let's ask your question"
               >
@@ -154,10 +333,10 @@ function App() {
                 </div>
               </div>
               <div className="feature-item">
-                <div className="feature-icon">🎯</div>
+                <div className="feature-icon">🌍</div>
                 <div>
-                  <h3>Smart Suggestions</h3>
-                  <p>Quick start conversation prompts</p>
+                  <h3>World & Knowledge</h3>
+                  <p>Current affairs & Q&A</p>
                 </div>
               </div>
             </div>
@@ -168,9 +347,9 @@ function App() {
           {/* Header */}
           <header className="chat-header">
             <div className="header-brand">
-              <button 
-                onClick={() => setViewMode('landing')} 
-                className="icon-btn back-btn" 
+              <button
+                onClick={() => setViewMode('landing')}
+                className="icon-btn back-btn"
                 title="Go to Home Landing Page"
                 aria-label="Go to landing page"
               >
@@ -195,7 +374,7 @@ function App() {
                     <span className="status-dot"></span> Online
                   </span>
                 </div>
-                <p>Powered by Gemini 3.6 & Server API</p>
+                <p>Powered by Google Gemini AI</p>
               </div>
             </div>
 
@@ -216,12 +395,12 @@ function App() {
                   <div className="avatar avatar-bot">⚡</div>
                 )}
 
-                <div className={`message-bubble ${message.sender}`}>
-                  <div className="message-content">{message.text}</div>
+                <div className={`message-bubble ${message.sender}${message.isError ? ' error' : ''}`}>
+                  <MessageContent text={message.text} sender={message.sender} />
                   <div className="message-meta">
                     <span className="time">{message.time}</span>
-                    <button 
-                      className="copy-btn" 
+                    <button
+                      className="copy-btn"
                       onClick={() => copyToClipboard(message.text, message.id)}
                       title="Copy text"
                     >
@@ -276,7 +455,10 @@ function App() {
               <textarea
                 ref={inputRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  resizeTextarea(e.target);
+                }}
                 onKeyDown={handleKeyDown}
                 placeholder="Ask anything... (Press Enter to send)"
                 rows="1"
@@ -296,5 +478,3 @@ function App() {
 }
 
 export default App;
-
-
