@@ -2,7 +2,7 @@
 
 🚀 **Live Demo:** [https://ai-poweredchatagent.onrender.com/](https://ai-poweredchatagent.onrender.com/)
 
-This project is a modern, full-stack AI-powered chatbot application powered by **Google Gemini 3.6 Flash**, built with **Node.js + Express** on the backend and **React + Vite** on the frontend.
+This project is a modern, full-stack AI-powered chatbot application powered by **OpenAI**, built with **Node.js + Express** on the backend and **React + Vite** on the frontend.
 
 ---
 
@@ -27,14 +27,14 @@ flowchart TD
     end
 
     subgraph External ["☁️ External Services"]
-        GeminiAPI["Google Gemini 3.6 Flash API"]
+        OpenAIAPI["OpenAI Chat Completions API"]
     end
 
     UI -->|1. User enters query| Chips
     Chips -->|2. Sends JSON payload| ChatAPI
     
-    ChatAPI -->|3a. Calls Gemini Model with GEMINI_API_KEY| GeminiAPI
-    GeminiAPI -->|4a. Returns AI Generated Answer| ChatAPI
+    ChatAPI -->|3a. Calls OpenAI Model with OPENAI_API_KEY| OpenAIAPI
+    OpenAIAPI -->|4a. Returns AI Generated Answer| ChatAPI
 
     ChatAPI -.->|3b. If API Key missing or fails| FallbackEngine
     FallbackEngine -.->|4b. Returns fallback response| ChatAPI
@@ -55,10 +55,9 @@ flowchart TD
 - **Vite Proxy:** In development, requests to `/api/*` are automatically proxied to `http://localhost:5000`.
 
 ### 2. ⚙️ **Backend (`/server`)**
-- **Tech Stack:** Node.js, Express, Cors, `@google/generative-ai`
+- **Tech Stack:** Node.js, Express, Cors, `openai`
 - **`server.js`**: Handles `/api/chat` POST requests.
-  - If `GEMINI_API_KEY` is present, it prompts `gemini-3.6-flash` with custom system instructions.
-  - If the API key is absent or fails, it gracefully degrades to a **Local Rule-Based Fallback Engine** to ensure zero downtime.
+  - Uses `OPENAI_API_KEY` to call OpenAI (`gpt-4o-mini` with model fallbacks) and supports conversation history and live news context.
   - In Production (e.g. Render), Express serves static build assets from `client/dist`.
 
 ### 3. ☁️ **Deployment (Render)**
@@ -79,7 +78,7 @@ flowchart TD
 2. **Set up Environment Variables:**
    Create `.env` inside the `server/` folder:
    ```env
-   GEMINI_API_KEY=your_gemini_api_key_here
+   OPENAI_API_KEY=your_openai_api_key_here
    PORT=5000
    ```
 

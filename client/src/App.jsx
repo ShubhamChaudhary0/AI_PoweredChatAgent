@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 const createWelcomeMessage = () => ({
   id: 1,
   sender: 'bot',
-  text: 'Hello! I am your AI assistant powered by Google Gemini. Ask me anything — general knowledge, daily questions, coding, math, writing, or anything else!',
+  text: 'Hello! I am your AI assistant powered by OpenAI. Ask me anything — general knowledge, daily questions, coding, math, writing, or anything else!',
   time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 });
 
@@ -291,7 +291,7 @@ function App() {
             </h1>
 
             <p className="hero-description">
-              Ask anything and get instant, intelligent answers on any topic — general knowledge, coding, math, writing, world updates, and more — powered by <strong>Google Gemini AI</strong>.
+              Ask anything and get instant, intelligent answers on any topic — general knowledge, coding, math, writing, world updates, and more — powered by <strong>OpenAI</strong>.
             </p>
 
             <div className="hero-action">
@@ -367,7 +367,7 @@ function App() {
                     <span className="status-dot"></span> Online
                   </span>
                 </div>
-                <p>Powered by Google Gemini AI</p>
+                <p>Powered by OpenAI API</p>
               </div>
             </div>
 
