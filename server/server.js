@@ -19,20 +19,15 @@ app.use(express.json({ limit: '1mb' }));
 const clientDistPath = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDistPath));
 
-const DEFAULT_MODELS = ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'];
-
-const MODEL_CANDIDATES = [
-  ...new Set(
-    [process.env.OPENAI_MODEL?.trim(), ...DEFAULT_MODELS].filter(Boolean)
-  ),
-];
+const OPENAI_DEFAULT_MODELS = ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'];
+const GROQ_DEFAULT_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
 
 const CURRENT_AFFAIRS_REGEX =
   /\b(current\s*affairs?|news|latest|today|yesterday|this\s+week|this\s+month|recent|headlines?|2025|2026|happening|world\s+update)\b/i;
 
 const sanitizeErrorMessage = (error) => {
-  const raw = error?.message || 'Unknown OpenAI error';
-  return raw.replace(/sk-[A-Za-z0-9_-]+/g, 'sk-***').slice(0, 240);
+  const raw = error?.message || 'Unknown AI provider error';
+  return raw.replace(/(?:gsk|sk)[_-][A-Za-z0-9_-]+/gi, '***').slice(0, 240);
 };
 
 const isAuthError = (error) => {
@@ -155,16 +150,23 @@ When writing code, format it cleanly using fenced Markdown code blocks with lang
   const liveHeadlines = needsLiveNews ? await fetchLiveHeadlines(message) : [];
   const messages = buildMessages(systemInstruction, history, message, liveHeadlines);
 
+  const customBaseUrl = process.env.OPENAI_BASE_URL?.trim();
+  const isGroq =
+    apiKey.startsWith('gsk_') || (customBaseUrl && /groq\.com/i.test(customBaseUrl));
+  const baseURL = customBaseUrl || (isGroq ? 'https://api.groq.com/openai/v1' : undefined);
+  const defaultModels = isGroq ? GROQ_DEFAULT_MODELS : OPENAI_DEFAULT_MODELS;
+  const modelCandidates = [
+    ...new Set([process.env.OPENAI_MODEL?.trim(), ...defaultModels].filter(Boolean)),
+  ];
+
   const client = new OpenAI({
     apiKey,
-    ...(process.env.OPENAI_BASE_URL?.trim()
-      ? { baseURL: process.env.OPENAI_BASE_URL.trim() }
-      : {}),
+    ...(baseURL ? { baseURL } : {}),
   });
 
   const attempts = [];
 
-  for (const modelName of MODEL_CANDIDATES) {
+  for (const modelName of modelCandidates) {
     try {
       const completion = await client.chat.completions.create({
         model: modelName,
