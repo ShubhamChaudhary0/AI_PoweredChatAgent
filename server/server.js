@@ -118,11 +118,35 @@ const buildMessages = (systemInstruction, history, currentMessage, liveHeadlines
   return messages;
 };
 
+const resolveProviderConfig = () => {
+  const apiKey = (process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
+  const customBaseUrl = process.env.OPENAI_BASE_URL?.trim();
+  const isGroq =
+    apiKey.startsWith('gsk_') ||
+    Boolean(process.env.GROQ_API_KEY?.trim() && !process.env.OPENAI_API_KEY?.trim()) ||
+    Boolean(customBaseUrl && /groq\.com/i.test(customBaseUrl));
+  const baseURL = customBaseUrl || (isGroq ? 'https://api.groq.com/openai/v1' : undefined);
+  const defaultModels = isGroq ? GROQ_DEFAULT_MODELS : OPENAI_DEFAULT_MODELS;
+  const modelCandidates = [
+    ...new Set([process.env.OPENAI_MODEL?.trim(), ...defaultModels].filter(Boolean)),
+  ];
+
+  return {
+    apiKey,
+    provider: isGroq ? 'groq' : 'openai',
+    baseURL,
+    modelCandidates,
+  };
+};
+
 app.get('/api/health', (req, res) => {
+  const { apiKey, provider } = resolveProviderConfig();
   res.json({
     status: 'ok',
-    provider: 'openai',
-    aiConfigured: Boolean(process.env.OPENAI_API_KEY?.trim()),
+    provider,
+    aiConfigured: Boolean(apiKey),
   });
 });
 
@@ -133,11 +157,11 @@ app.post('/api/chat', async (req, res) => {
     return res.status(400).json({ error: 'A non-empty text message is required.' });
   }
 
-  const apiKey = process.env.OPENAI_API_KEY?.trim().replace(/^['"]|['"]$/g, '');
+  const { apiKey, baseURL, modelCandidates } = resolveProviderConfig();
   if (!apiKey) {
-    console.error('OPENAI_API_KEY is missing in environment.');
+    console.error('OPENAI_API_KEY / GROQ_API_KEY is missing in environment.');
     return res.status(500).json({
-      error: 'Server configuration error: OPENAI_API_KEY is not set. Add it to server/.env or Render Environment Variables.',
+      error: 'Server configuration error: OPENAI_API_KEY (or GROQ_API_KEY) is not set. Add it to server/.env or Render Environment Variables.',
     });
   }
 
@@ -149,15 +173,6 @@ When writing code, format it cleanly using fenced Markdown code blocks with lang
   const needsLiveNews = CURRENT_AFFAIRS_REGEX.test(message);
   const liveHeadlines = needsLiveNews ? await fetchLiveHeadlines(message) : [];
   const messages = buildMessages(systemInstruction, history, message, liveHeadlines);
-
-  const customBaseUrl = process.env.OPENAI_BASE_URL?.trim();
-  const isGroq =
-    apiKey.startsWith('gsk_') || (customBaseUrl && /groq\.com/i.test(customBaseUrl));
-  const baseURL = customBaseUrl || (isGroq ? 'https://api.groq.com/openai/v1' : undefined);
-  const defaultModels = isGroq ? GROQ_DEFAULT_MODELS : OPENAI_DEFAULT_MODELS;
-  const modelCandidates = [
-    ...new Set([process.env.OPENAI_MODEL?.trim(), ...defaultModels].filter(Boolean)),
-  ];
 
   const client = new OpenAI({
     apiKey,
@@ -216,7 +231,8 @@ app.get('*', (req, res) => {
 
 const port = process.env.PORT || 5000;
 app.listen(port, () => {
+  const { apiKey, provider } = resolveProviderConfig();
   console.log(
-    `Chatbot server listening on port ${port} (OpenAI configured: ${Boolean(process.env.OPENAI_API_KEY?.trim())})`
+    `Chatbot server listening on port ${port} (Provider: ${provider}, configured: ${Boolean(apiKey)})`
   );
 });

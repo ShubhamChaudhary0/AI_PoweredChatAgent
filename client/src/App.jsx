@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 const createWelcomeMessage = () => ({
   id: 1,
   sender: 'bot',
-  text: 'Hello! I am your AI assistant powered by OpenAI. Ask me anything — general knowledge, daily questions, coding, math, writing, or anything else!',
+  text: 'Hello! I am your AI assistant. Ask me anything — general knowledge, daily questions, coding, math, writing, or anything else!',
   time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 });
 
@@ -22,9 +22,9 @@ const copyText = async (text) => {
   document.body.removeChild(textarea);
 };
 
-/** Render inline Markdown (`code`, **bold**) safely as JSX elements. */
+/** Render inline Markdown (`code`, **bold**, [link](url)) safely as JSX elements. */
 function renderInline(text, keyPrefix) {
-  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g);
   return tokens.map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;
     if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
@@ -37,16 +37,36 @@ function renderInline(text, keyPrefix) {
     if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
       return <strong key={key}>{token.slice(2, -2)}</strong>;
     }
+    const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a key={key} className="md-link" href={linkMatch[2]} target="_blank" rel="noreferrer">
+          {linkMatch[1]}
+        </a>
+      );
+    }
     return token;
   });
 }
 
-/** Render plain text paragraphs, headings, and lists inside a non-code segment. */
+const parseTableRow = (line) =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+
+const isTableSeparator = (line) =>
+  /^\|?[\s:-]+(\|[\s:-]+)+\|?$/.test(line.trim());
+
+/** Render plain text paragraphs, headings, lists, and Markdown tables inside a non-code segment. */
 function TextSegment({ text }) {
   const lines = text.split('\n');
   const blocks = [];
   let listItems = [];
   let listType = null;
+  let tableRows = [];
 
   const flushList = () => {
     if (listItems.length === 0) return;
@@ -62,12 +82,54 @@ function TextSegment({ text }) {
     listType = null;
   };
 
+  const flushTable = () => {
+    if (tableRows.length === 0) return;
+    const [headerRow, ...restRows] = tableRows;
+    const bodyRows = restRows.filter((row) => !row.every((cell) => /^[-:\s]+$/.test(cell)));
+    blocks.push(
+      <div key={`table-${blocks.length}`} className="md-table-wrap">
+        <table className="md-table">
+          <thead>
+            <tr>
+              {headerRow.map((cell, cIdx) => (
+                <th key={cIdx}>{renderInline(cell, `th-${blocks.length}-${cIdx}`)}</th>
+              ))}
+            </tr>
+          </thead>
+          {bodyRows.length > 0 && (
+            <tbody>
+              {bodyRows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx}>{renderInline(cell, `td-${blocks.length}-${rIdx}-${cIdx}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          )}
+        </table>
+      </div>
+    );
+    tableRows = [];
+  };
+
   lines.forEach((line, idx) => {
     const trimmed = line.trim();
     if (!trimmed) {
       flushList();
+      flushTable();
       return;
     }
+
+    if (trimmed.includes('|') && (trimmed.startsWith('|') || tableRows.length > 0 || isTableSeparator(trimmed))) {
+      flushList();
+      if (!isTableSeparator(trimmed)) {
+        tableRows.push(parseTableRow(trimmed));
+      }
+      return;
+    }
+
+    flushTable();
 
     const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
     if (headingMatch) {
@@ -111,6 +173,7 @@ function TextSegment({ text }) {
   });
 
   flushList();
+  flushTable();
   return <>{blocks}</>;
 }
 
@@ -291,7 +354,7 @@ function App() {
             </h1>
 
             <p className="hero-description">
-              Ask anything and get instant, intelligent answers on any topic — general knowledge, coding, math, writing, world updates, and more — powered by <strong>OpenAI</strong>.
+              Ask anything and get instant, intelligent answers on any topic — general knowledge, coding, math, writing, world updates, and more — powered by <strong>AI</strong>.
             </p>
 
             <div className="hero-action">
@@ -367,7 +430,7 @@ function App() {
                     <span className="status-dot"></span> Online
                   </span>
                 </div>
-                <p>Powered by OpenAI API</p>
+                <p>Powered by Groq / OpenAI API</p>
               </div>
             </div>
 
